@@ -1,10 +1,9 @@
-import json
+﻿import json
 import math
 import re
 import traceback
 from pathlib import Path
 
-import omni.usd
 from pxr import Usd, UsdGeom
 
 
@@ -13,6 +12,10 @@ from pxr import Usd, UsdGeom
 # ============================================================
 
 BLACK_LINE_ROOT = "/World/LineTrack/BlackLine"
+
+TRACK_PATH = Path(
+    r"D:\NVIDIA\LeatherbackRL\assets\LineTrack.usd"
+)
 
 OUTPUT_PATH = Path(
     r"D:\NVIDIA\LeatherbackRL\assets\track_centerline.json"
@@ -68,14 +71,13 @@ def export_track_centerline():
     # 1. Get current USD stage
     # --------------------------------------------------------
 
-    stage = omni.usd.get_context().get_stage()
+    if not TRACK_PATH.is_file():
+        raise FileNotFoundError(f"Track not found: {TRACK_PATH}")
+
+    stage = Usd.Stage.Open(str(TRACK_PATH))
 
     if stage is None:
-        raise RuntimeError(
-            "No USD stage is currently open. "
-            "Open the Leatherback track scene first."
-        )
-
+        raise RuntimeError(f"Could not open track: {TRACK_PATH}")
     root = stage.GetPrimAtPath(BLACK_LINE_ROOT)
 
     if not root.IsValid():
@@ -458,3 +460,4 @@ except Exception as exc:
     print(traceback.format_exc())
 
     raise
+
