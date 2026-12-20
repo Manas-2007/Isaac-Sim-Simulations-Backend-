@@ -1,18 +1,8 @@
+﻿from pxr import Usd, UsdPhysics, UsdGeom
+from collections import Counter
+import os
 
-"""
-Inspect Leatherback articulation in the currently open Isaac Sim stage.
-
-Run:
-Isaac Sim VS Code Edition -> Commands -> Run remotely
-
-This script does not modify or move the robot.
-"""
-
-import omni.usd
-from pxr import Usd, UsdPhysics, UsdGeom
-
-
-ROBOT_ROOT = "/World/Leatherback"
+ROBOT_USD = r"D:\NVIDIA\LeatherbackRL\assets\Leatherback.usd"
 
 REQUIRED_DOFS = {
     "Knuckle__Upright__Front_Left",
@@ -23,91 +13,116 @@ REQUIRED_DOFS = {
     "Wheel__Upright__Rear_Right",
 }
 
+print("\n========== LEATHERBACK USD INSPECTION ==========")
 
-def inspect_robot():
+if not os.path.isfile(ROBOT_USD):
+    raise FileNotFoundError(ROBOT_USD)
 
-    print("\n========== LEATHERBACK LIVE STAGE INSPECTION ==========")
+stage = Usd.Stage.Open(ROBOT_USD)
 
-    # Use the currently open Isaac Sim stage.
-    stage = omni.usd.get_context().get_stage()
+if stage is None:
+    raise RuntimeError("Could not open Leatherback USD")
 
-    if stage is None:
-        raise RuntimeError("No USD stage is currently open.")
+print("USD opened successfully!")
+print("File size:", os.path.getsize(ROBOT_USD), "bytes")
+print("Stage:", stage.GetRootLayer().identifier)
+print("Up axis:", UsdGeom.GetStageUpAxis(stage))
+print("Meters per unit:", UsdGeom.GetStageMetersPerUnit(stage))
 
-    print("Stage:", stage.GetRootLayer().identifier)
-    print("Meters per unit:", UsdGeom.GetStageMetersPerUnit(stage))
+root = stage.GetPrimAtPath("/World/Leatherback")
 
-    robot_root = stage.GetPrimAtPath(ROBOT_ROOT)
+if root.IsValid():
+    print("Robot root:", root.GetPath())
+    scan_root = root
+else:
+    print("[INFO] /World/Leatherback not found.")
+    print("[INFO] Scanning complete USD stage instead.")
+    scan_root = stage.GetPseudoRoot()
 
-    if not robot_root.IsValid():
-        raise RuntimeError(
-            f"Robot root not found: {ROBOT_ROOT}"
-        )
+types = Counter()
+joints = []
+dof_names = set()
+rigid_bodies = []
+collisions = []
+meshes = []
+articulation_roots = []
 
-    print("Robot root:", robot_root.GetPath())
+for prim in Usd.PrimRange(scan_root):
 
-    articulation_roots = []
-    joint_records = []
-    dof_names = set()
+    types[prim.GetTypeName()] += 1
 
-    for prim in Usd.PrimRange(robot_root):
-
-        if prim.HasAPI(UsdPhysics.ArticulationRootAPI):
-            articulation_roots.append(str(prim.GetPath()))
-
-        if not prim.IsA(UsdPhysics.Joint):
-            continue
-
-        joint_name = prim.GetName()
+    if prim.IsA(UsdPhysics.Joint):
+        name = prim.GetName()
         joint_type = prim.GetTypeName()
 
-        joint_records.append(
-            (joint_name, joint_type, str(prim.GetPath()))
-        )
+        joints.append((name, joint_type, str(prim.GetPath())))
 
-        if (
-            prim.IsA(UsdPhysics.RevoluteJoint)
-            or prim.IsA(UsdPhysics.PrismaticJoint)
-        ):
-            dof_names.add(joint_name)
+        if (prim.IsA(UsdPhysics.RevoluteJoint)
+                or prim.IsA(UsdPhysics.PrismaticJoint)):
+            dof_names.add(name)
 
-    print("\n========== ARTICULATION ROOTS ==========")
+    if prim.HasAPI(UsdPhysics.ArticulationRootAPI):
+        articulation_roots.append(str(prim.GetPath()))
 
-    if articulation_roots:
-        for path in articulation_roots:
-            print("[FOUND]", path)
-    else:
-        print("[WARN] No ArticulationRootAPI found.")
+    if prim.HasAPI(UsdPhysics.RigidBodyAPI):
+        rigid_bodies.append(str(prim.GetPath()))
 
-    print("\n========== ALL PHYSICS JOINTS ==========")
+    if prim.HasAPI(UsdPhysics.CollisionAPI):
+        collisions.append(str(prim.GetPath()))
 
-    for name, joint_type, path in joint_records:
-        print(f"{name} | {joint_type} | {path}")
+    if prim.IsA(UsdGeom.Mesh):
+        points = UsdGeom.Mesh(prim).GetPointsAttr().Get()
+        meshes.append((str(prim.GetPath()), len(points) if points else 0))
 
-    print("\n========== REQUIRED DOF VALIDATION ==========")
+print("\n========== PRIM TYPE SUMMARY ==========")
 
-    found = REQUIRED_DOFS & dof_names
-    missing = REQUIRED_DOFS - dof_names
+for name, count in types.items():
+    print(name, ":", count)
 
-    for name in sorted(found):
-        print("[OK]", name)
+print("\n========== PHYSICS JOINTS ==========")
+print("Total joints:", len(joints))
 
-    for name in sorted(missing):
-        print("[MISSING]", name)
+for name, joint_type, path in joints:
+    print(f"{name} | {joint_type} | {path}")
 
-    print("\nExpected DOFs:", len(REQUIRED_DOFS))
-    print("Found DOFs:", len(found))
+print("\n========== REQUIRED DOF VALIDATION ==========")
 
-    if missing:
-        print("\n[RESULT] DOF VALIDATION INCOMPLETE")
+found = REQUIRED_DOFS & dof_names
+missing = REQUIRED_DOFS - dof_names
 
-    elif not articulation_roots:
-        print("\n[RESULT] JOINTS FOUND, ARTICULATION ROOT NEEDS CHECK")
+for name in sorted(found):
+    print("[FOUND]", name)
 
-    else:
-        print("\n[RESULT] REQUIRED JOINTS AND ARTICULATION ROOT FOUND")
+for name in sorted(missing):
+    print("[MISSING]", name)
 
-    print("=====================================================\n")
+print("\nExpected DOFs:", len(REQUIRED_DOFS))
+print("Found DOFs:", len(found))
 
+print("\n========== ARTICULATION ROOTS ==========")
 
-inspect_robot()
+for path in articulation_roots:
+    print("[FOUND]", path)
+
+print("\n========== PHYSICS STRUCTURE ==========")
+print("Rigid bodies:", len(rigid_bodies))
+print("Collision objects:", len(collisions))
+
+print("\n========== MESH STRUCTURE ==========")
+print("Total meshes:", len(meshes))
+
+for path, vertices in meshes:
+    print(path, "| Vertices:", vertices)
+
+print("\n========== FINAL RESULT ==========")
+
+if missing:
+    print("DOF VALIDATION INCOMPLETE")
+
+elif not articulation_roots:
+    print("Required DOFs found, but articulation root needs checking")
+
+else:
+    print("REQUIRED JOINTS AND ARTICULATION ROOT FOUND")
+
+print("================================================")
