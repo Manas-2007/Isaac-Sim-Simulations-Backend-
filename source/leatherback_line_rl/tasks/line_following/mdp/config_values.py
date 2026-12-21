@@ -6,7 +6,7 @@ WHEEL_RADIUS_M = 0.052
 WHEEL_BASE_M = 0.320
 TRACK_WIDTH_M = 0.242
 MAX_STEERING_RAD = 0.50
-FORWARD_SPEED_MPS = 0.60  # conservative initial speed; tune after low-speed actuation test
+FORWARD_SPEED_MPS = 0.40  # conservative initial speed; tune after low-speed actuation test
 
 WHEEL_JOINTS = [
     "Wheel__Knuckle__Front_Left",

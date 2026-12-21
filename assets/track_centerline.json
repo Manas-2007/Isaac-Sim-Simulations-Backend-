@@ -1722,7 +1722,7 @@
   ],
   "ordered": true,
   "ordering_method": "numeric_segment_prim_name",
-  "black_line_root": "/World/LineTrack/BlackLine",
+  "black_line_root": "/World/TrackPlacement/LineTrack/BlackLine",
   "source_segment_centres": 428,
   "segment_index_start": 0,
   "segment_index_end": 427,
@@ -1730,6 +1730,5 @@
   "approximate_length_m": 141.598172,
   "average_segment_spacing_m": 0.331612,
   "maximum_segment_spacing_m": 0.395748,
-  "review_required": true,
-  "coordinate_note": "points_xy are relative to the first segment centre in metres. origin_xy stores that centre in source-stage world XY coordinates in metres. Preserve the source track transform when importing this geometry into the RL environment."
+  "review_required": true
 }
